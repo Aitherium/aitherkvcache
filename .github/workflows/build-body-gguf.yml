@@ -36,6 +36,7 @@ jobs:
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache /usr/share/swift /usr/local/julia* /usr/local/share/chromium || true
+          sudo mkdir -p /mnt/body-out && sudo chown "$(id -u):$(id -g)" /mnt/body-out || true
           df -h / /mnt || true
 
       - name: Download source parts, strip PLE, verify SHA-256, split, and upload
