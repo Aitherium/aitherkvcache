@@ -1,0 +1,199 @@
+name: Build body-only GGUF release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_release:
+        description: "Source release tag containing full GGUF parts"
+        required: true
+      target_release:
+        description: "Target release tag for body-only GGUF"
+        required: true
+      output_filename:
+        description: "Output body-only GGUF filename"
+        required: true
+      expected_bytes:
+        description: "Expected exact byte size of body-only GGUF"
+        required: true
+      expected_sha256:
+        description: "Expected exact SHA-256 of body-only GGUF"
+        required: true
+      base_quant:
+        description: "Quant description for MANIFEST.json"
+        required: true
+      strip_script_ref:
+        description: "Aitherium/awzeal-core ref for tools/strip_ple_gguf.py"
+        required: false
+        default: "163f1b9"
+
+permissions:
+  contents: write
+
+jobs:
+  build-body:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache /usr/share/swift /usr/local/julia* /usr/local/share/chromium || true
+          df -h / /mnt || true
+
+      - name: Download source parts, strip PLE, verify SHA-256, split, and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SRC_REL: ${{ inputs.source_release }}
+          DST_REL: ${{ inputs.target_release }}
+          OUT_NAME: ${{ inputs.output_filename }}
+          EXP_BYTES: ${{ inputs.expected_bytes }}
+          EXP_SHA: ${{ inputs.expected_sha256 }}
+          BASE_QUANT: ${{ inputs.base_quant }}
+          STRIP_REF: ${{ inputs.strip_script_ref }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/Aitherium/awzeal-core/${STRIP_REF}/tools/strip_ple_gguf.py" -o strip_ple_gguf.py
+
+          python3 - <<'PY'
+          import concurrent.futures, hashlib, json, os, re, shutil, struct, subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          src_rel = os.environ["SRC_REL"]
+          dst_rel = os.environ["DST_REL"]
+          out_name = os.environ["OUT_NAME"]
+          exp_bytes = int(os.environ["EXP_BYTES"])
+          exp_sha = os.environ["EXP_SHA"]
+          base_quant = os.environ["BASE_QUANT"]
+          chunk = 1900000000
+
+          # Pick output dir on /mnt if it has >= 18 GiB free, else /tmp/out
+          work_in = "/tmp/body-in"
+          os.makedirs(work_in, exist_ok=True)
+          mnt_free = shutil.disk_usage("/mnt").free if os.path.isdir("/mnt") else 0
+          work_out = "/mnt/body-out" if mnt_free >= 18 * 1024**3 else "/tmp/body-out"
+          os.makedirs(work_out, exist_ok=True)
+          print(f"work_in={work_in} (free={shutil.disk_usage('/tmp').free/1e9:.1f} GB), work_out={work_out} (free={shutil.disk_usage(work_out).free/1e9:.1f} GB)", flush=True)
+
+          # 1. List and sort source .part* assets numerically
+          raw = subprocess.check_output(["gh", "release", "view", src_rel, "-R", repo, "--json", "assets"]).decode()
+          assets = json.loads(raw)["assets"]
+          parts = [a for a in assets if re.search(r"\.gguf\.part\d+$", a["name"])]
+          parts.sort(key=lambda a: int(re.search(r"\.part(\d+)$", a["name"]).group(1)))
+          assert parts, f"No .gguf.part* assets found in {src_rel}"
+          print(f"Found {len(parts)} source parts in {src_rel} (total={sum(p['size'] for p in parts)} B)", flush=True)
+
+          # 2. Download parts in small batches (4 parallel) and append to full.gguf immediately to minimize peak disk
+          full_path = os.path.join(work_in, "full.gguf")
+          def dl(p):
+              dst = os.path.join(work_in, p["name"])
+              subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dst, p["url"]], check=True)
+              assert os.path.getsize(dst) == p["size"], f"size mismatch for {p['name']}"
+              return dst
+
+          with open(full_path, "wb") as fout:
+              batch = 4
+              for i in range(0, len(parts), batch):
+                  grp = parts[i:i+batch]
+                  with concurrent.futures.ThreadPoolExecutor(max_workers=len(grp)) as ex:
+                      futs = [ex.submit(dl, p) for p in grp]
+                      paths = [f.result() for f in futs]
+                  for p_path in paths:
+                      with open(p_path, "rb") as fin:
+                          shutil.copyfileobj(fin, fout, 16 * 1024 * 1024)
+                      os.remove(p_path)
+                  print(f"Appended parts {i}..{i+len(grp)-1} (full.gguf={os.path.getsize(full_path)/1e9:.2f} GB)", flush=True)
+
+          # 3. Strip PLE using canonical tools/strip_ple_gguf.py
+          body_path = os.path.join(work_out, out_name)
+          subprocess.run(["python3", "strip_ple_gguf.py", full_path, body_path], check=True)
+          os.remove(full_path)
+          print(f"Stripped full.gguf -> {body_path} ({os.path.getsize(body_path)} B); removed full.gguf", flush=True)
+
+          # 4. Verify exact byte size, read GGUF header, split into 1900M parts, verify exact full SHA-256
+          actual_size = os.path.getsize(body_path)
+          assert actual_size == exp_bytes, f"BYTE MISMATCH: got {actual_size}, want {exp_bytes}"
+          with open(body_path, "rb") as f:
+              magic, version, n_tensors, n_kv = struct.unpack("<4sIQQ", f.read(24))
+          assert magic == b"GGUF", f"bad magic: {magic}"
+
+          split_dir = os.path.join(work_in, "parts")
+          os.makedirs(split_dir, exist_ok=True)
+          full_h = hashlib.sha256()
+          parts_meta = []
+          buf_sz = 16 * 1024 * 1024
+
+          with open(body_path, "rb") as src_f:
+              idx = 0
+              rem = actual_size
+              while rem > 0:
+                  psz = min(chunk, rem)
+                  pname = f"{out_name}.part{idx:02d}"
+                  ppath = os.path.join(split_dir, pname)
+                  ph = hashlib.sha256()
+                  written = 0
+                  with open(ppath, "wb") as out_f:
+                      while written < psz:
+                          d = src_f.read(min(buf_sz, psz - written))
+                          if not d:
+                              raise RuntimeError("EOF")
+                          out_f.write(d)
+                          ph.update(d)
+                          full_h.update(d)
+                          written += len(d)
+                  psha = ph.hexdigest()
+                  parts_meta.append({"name": pname, "bytes": written, "sha256": psha, "path": ppath})
+                  rem -= written
+                  idx += 1
+
+          os.remove(body_path)
+          full_sha = full_h.hexdigest()
+          print(f"Computed full SHA-256: {full_sha} (expected: {exp_sha})", flush=True)
+          assert full_sha == exp_sha, f"SHA-256 MISMATCH: got {full_sha}, want {exp_sha}"
+
+          # 5. Write SHA256SUMS.txt & MANIFEST.json
+          sums_path = os.path.join(split_dir, "SHA256SUMS.txt")
+          with open(sums_path, "w") as f:
+              for p in parts_meta:
+                  f.write(f"{p['sha256']}  {p['name']}\n")
+              f.write(f"{full_sha}  {out_name}\n")
+
+          manifest = {
+              "tag": dst_rel,
+              "filename": out_name,
+              "total_bytes": actual_size,
+              "sha256": full_sha,
+              "chunk_bytes": chunk,
+              "part_count": len(parts_meta),
+              "parts": [{"name": p["name"], "bytes": p["bytes"], "sha256": p["sha256"]} for p in parts_meta],
+              "reassemble": f"cat {out_name}.part* > {out_name} && sha256sum -c SHA256SUMS.txt --ignore-missing",
+              "provenance": {
+                  "base_release": src_rel,
+                  "base_model": "Qwen/Qwen4-35B-A3B",
+                  "quant": base_quant,
+                  "mirror_repo": repo,
+                  "strip_script": f"Aitherium/awzeal-core@{os.environ['STRIP_REF']}:tools/strip_ple_gguf.py"
+              },
+              "gguf": {
+                  "version": version,
+                  "n_tensors": n_tensors,
+                  "n_kv": n_kv,
+                  "body_only": True,
+                  "compatible_engrams": ["qwen4-35b-engram-bf16", "qwen4-35b-engram-q8_0"]
+              }
+          }
+          manifest_path = os.path.join(split_dir, "MANIFEST.json")
+          with open(manifest_path, "w") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+
+          # 6. Upload all parts in parallel (4 workers) + metadata
+          def ul(path):
+              subprocess.run(["gh", "release", "upload", dst_rel, path, "-R", repo, "--clobber"], check=True)
+              print(f"Uploaded {os.path.basename(path)}", flush=True)
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+              futs = [ex.submit(ul, p["path"]) for p in parts_meta]
+              for f in futs:
+                  f.result()
+          ul(sums_path)
+          ul(manifest_path)
+          print(f"SUCCESS: {dst_rel} ({len(parts_meta)} parts + SHA256SUMS.txt + MANIFEST.json, {actual_size} B, sha256={full_sha})", flush=True)
+          PY
