@@ -1,0 +1,159 @@
+name: Mirror release artifacts to Hugging Face
+
+on:
+  workflow_dispatch:
+    inputs:
+      hf_repo_id:
+        description: "Target Hugging Face model repo (e.g. Aitherium/AitherZeal-35B-Engineer-v1-Mixed)"
+        required: true
+      items_json:
+        description: "JSON array of {release, filename, expected_bytes, expected_sha256}"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mirror-to-hf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Free runner disk space & pick largest scratch mount
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache /usr/share/swift /usr/local/julia* /usr/local/share/chromium || true
+          sudo mkdir -p /mnt/hf-mirror && sudo chown "$(id -u):$(id -g)" /mnt/hf-mirror || true
+          df -h / /mnt
+
+      - name: Install huggingface_hub and hf_xet
+        run: |
+          python3 -m pip install --quiet --upgrade "huggingface_hub>=0.30.0" hf_xet
+
+      - name: Stream-reassemble, SHA-256 verify, and upload to Hugging Face
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HF_TOKEN_WRITE: ${{ secrets.HF_TOKEN_WRITE }}
+          HF_REPO_ID: ${{ inputs.hf_repo_id }}
+          ITEMS_JSON: ${{ inputs.items_json }}
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures
+          import hashlib
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import time
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          tok = os.environ.get("HF_TOKEN_WRITE", "").strip()
+          assert tok, "HF_TOKEN_WRITE secret is not set"
+          hf_repo = os.environ["HF_REPO_ID"].strip()
+          items = json.loads(os.environ["ITEMS_JSON"])
+          assert isinstance(items, list) and items, "items_json must be a non-empty JSON list"
+
+          # Pick mount with the most free space
+          best_root = max(
+              [Path("/mnt/hf-mirror"), Path("/tmp/hf-mirror")],
+              key=lambda p: (p.mkdir(parents=True, exist_ok=True) or shutil.disk_usage(p).free),
+          )
+          print(f"Using scratch dir {best_root} ({shutil.disk_usage(best_root).free / 1024**3:.1f} GiB free)", flush=True)
+
+          api = HfApi(token=tok)
+          api.create_repo(repo_id=hf_repo, repo_type="model", exist_ok=True)
+
+          def download_asset(url: str, dst: Path) -> Path:
+              subprocess.run(
+                  ["curl", "-fsSL", "--retry", "5", "--retry-delay", "3",
+                   "-H", f"Authorization: Bearer {os.environ['GH_TOKEN']}",
+                   "-o", str(dst), url],
+                  check=True,
+              )
+              return dst
+
+          for item in items:
+              rel_tag = item["release"]
+              filename = item["filename"]
+              exp_bytes = int(item["expected_bytes"])
+              exp_sha = item["expected_sha256"].lower().strip()
+              t0 = time.time()
+              print(f"\n=== [{rel_tag}] -> {hf_repo}/{filename} ({exp_bytes:,} B) ===", flush=True)
+
+              rel_data = json.loads(
+                  subprocess.check_output(
+                      ["gh", "release", "view", rel_tag, "-R", "Aitherium/aitherkvcache", "--json", "assets"],
+                      text=True,
+                  )
+              )
+              assets = rel_data["assets"]
+              exact = [a for a in assets if a["name"] == filename]
+              out_path = best_root / filename
+              if out_path.exists():
+                  out_path.unlink()
+
+              h = hashlib.sha256()
+              total = 0
+
+              if exact:
+                  print(f"Downloading single asset {filename} ...", flush=True)
+                  download_asset(exact[0]["url"], out_path)
+                  with open(out_path, "rb") as f:
+                      while True:
+                          chunk = f.read(16 * 1024 * 1024)
+                          if not chunk:
+                              break
+                          h.update(chunk)
+                          total += len(chunk)
+              else:
+                  part_re = re.compile(re.escape(filename) + r"\.part-?(\d+)$")
+                  parts = []
+                  for a in assets:
+                      m = part_re.match(a["name"])
+                      if m:
+                          parts.append((int(m.group(1)), a["name"], a["url"]))
+                  parts.sort(key=lambda x: x[0])
+                  assert parts, f"No matching parts for {filename} in release {rel_tag}"
+                  print(f"Streaming {len(parts)} parts in numeric order (window=4, unlink after append)...", flush=True)
+
+                  with open(out_path, "wb") as out_f, concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                      inflight = {}
+                      next_submit = 0
+                      for idx in range(len(parts)):
+                          while next_submit < len(parts) and len(inflight) < 4:
+                              pnum, pname, purl = parts[next_submit]
+                              pdst = best_root / pname
+                              inflight[next_submit] = (pname, pdst, pool.submit(download_asset, purl, pdst))
+                              next_submit += 1
+                          pname, pdst, fut = inflight.pop(idx)
+                          fut.result()
+                          with open(pdst, "rb") as pf:
+                              while True:
+                                  chunk = pf.read(16 * 1024 * 1024)
+                                  if not chunk:
+                                      break
+                                  out_f.write(chunk)
+                                  h.update(chunk)
+                                  total += len(chunk)
+                          pdst.unlink(missing_ok=True)
+                          print(f"  appended {pname} (running total {total/1024**3:.2f} GiB)", flush=True)
+
+              got_sha = h.hexdigest()
+              print(f"Verified size={total:,} B (expected {exp_bytes:,} B), sha256={got_sha}", flush=True)
+              assert total == exp_bytes, f"BYTE MISMATCH for {filename}: got {total}, expected {exp_bytes}"
+              assert got_sha == exp_sha, f"SHA-256 MISMATCH for {filename}: got {got_sha}, expected {exp_sha}"
+
+              t_up = time.time()
+              print(f"Uploading {filename} to https://huggingface.co/{hf_repo} ...", flush=True)
+              info = api.upload_file(
+                  path_or_fileobj=str(out_path),
+                  path_in_repo=filename,
+                  repo_id=hf_repo,
+                  repo_type="model",
+                  commit_message=f"Upload verified {filename} ({total:,} B, sha256:{got_sha[:12]})",
+              )
+              out_path.unlink(missing_ok=True)
+              print(f"UPLOADED {filename} in {time.time()-t_up:.1f}s (total {time.time()-t0:.1f}s) -> {getattr(info, 'commit_url', info)}", flush=True)
+
+          print("\nALL ARTIFACTS VERIFIED AND UPLOADED CLEANLY!", flush=True)
+          PY
