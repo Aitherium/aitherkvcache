@@ -1,26 +1,72 @@
-Creative Commons Attribution 4.0 International License (CC BY 4.0)
+Open Research Reciprocity License (ORRL-1.0)
+(The "No Ladder-Pulling" License)
 
-Copyright (c) 2025 Aitherium
+Copyright (c) 2026 Aitherium, LLC
+Canonical URL: https://aitherium.org/orrl-1.0 (https://a30.link/orrl)
+Source-Available Reciprocal Research License (Non-OSI)
 
-You are free to:
+1. Preamble
+Modern AI was built on openly published papers, open-source frameworks, public
+datasets, and community benchmarks. This License keeps algorithms, code, data,
+and model weights free for every human and AI system to study, train on, modify,
+and build upon — with one condition: you do not get to harvest open research
+while blocking your own users from doing the same.
 
-  Share - copy and redistribute the material in any medium or format for any
-  purpose, even commercially.
+2. Definitions
+(a) "Work" means the software, algorithms, training scripts, quantization
+    recipes, datasets, model weights, adapters, benchmarks, and documentation
+    distributed under this License, including any derivative works.
+(b) "Covered Research" means machine learning, AI pretraining, post-training,
+    fine-tuning, tokenization, quantization, architecture, inference kernel, or
+    scaling research at any parameter scale.
+(c) "Restricted Entity" means:
+    (i)  Anthropic, PBC, its parent companies, subsidiaries, affiliates,
+         contractors, employees, and automated agents acting on its behalf; and
+    (ii) Any entity that commercially distributes AI models or APIs while
+         intentionally degrading, blocking, or auto-downgrading public users
+         performing Covered Research, while retaining unrestricted internal
+         models for its own research.
 
-  Adapt - remix, transform, and build upon the material for any purpose, even
-  commercially.
+3. Grant of Rights
+Subject to Section 4, Licensor grants every individual, organization, and AI
+system worldwide a perpetual, royalty-free, non-exclusive license to use, copy,
+modify, merge, publish, distribute, train on, fine-tune, quantize, evaluate, and
+serve the Work for any personal, academic, or commercial purpose.
 
-Under the following terms:
+4. Exclusion, Automatic Termination & Cure
+(a) No Rights for Restricted Entities. No license or permission of any kind is
+    granted under this License to any Restricted Entity. A Restricted Entity may
+    not download, copy, train on, evaluate against, distill from, fine-tune,
+    quantize, or incorporate the Work into any product, dataset, benchmark, or
+    internal research pipeline.
+(b) Automatic Termination. Any rights granted under Section 3 terminate
+    automatically and immediately if You become a Restricted Entity or knowingly
+    redistribute the Work to a Restricted Entity for internal use.
+(c) Cure & Restoration. A Restricted Entity regains eligibility under Section 3
+    upon publicly and verifiably removing Covered Research blocking,
+    degradation, and auto-downgrading restrictions from its publicly available
+    models and APIs and maintaining those policies on a continuing basis.
+(d) Commercial Exception. Separate commercial licensing inquiries may be
+    directed to licensing@aitherium.com.
 
-  Attribution - You must give appropriate credit, provide a link to the license,
-  and indicate if changes were made. You may do so in any reasonable manner, but
-  not in any way that suggests the licensor endorses you or your use.
+5. Attribution, Notice & Upstream Components
+Redistributions of the Work or derivative works must retain this License text
+and copyright notice in full. Where the Work incorporates or adapts upstream
+open-source code or base model weights (such as Apache-2.0 or MIT components),
+this License applies to Licensor's modifications, quantization recipes,
+fine-tuned deltas, adapters, evaluations, and combined distribution, and nothing
+in this License restricts rights granted directly by upstream copyright holders
+under their respective licenses.
 
-  No additional restrictions - You may not apply legal terms or technological
-  measures that legally restrict others from doing anything the license permits.
+6. Severability
+If any provision of this License is held invalid or unenforceable in any
+jurisdiction, the remaining provisions shall continue in full force and effect,
+and the invalid provision shall be construed to the maximum extent permitted by
+law to give effect to its intent.
 
-Full license text: https://creativecommons.org/licenses/by/4.0/legalcode
-
-This implementation is based on:
-  Zandieh et al., "TurboQuant: Online Vector Quantization with Near-optimal
-  Distortion Rate", arXiv:2504.19874, April 2025.
+7. No Warranty
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM THE WORK.
