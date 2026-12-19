@@ -624,7 +624,7 @@ with `awembed compare`.
 
 ## License
 
-CC BY 4.0
+[Open Research Reciprocity License (ORRL-1.0)](https://a30.link/orrl) — Source-Available Reciprocal Research License (see [`LICENSE`](./LICENSE)). Prior releases remain available under CC BY 4.0.
 
 ## vLLM Integration (upstream)
 
