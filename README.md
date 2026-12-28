@@ -626,6 +626,10 @@ with `awembed compare`.
 
 [Open Research Reciprocity License (ORRL-1.0)](https://a30.link/orrl) — Source-Available Reciprocal Research License (see [`LICENSE`](./LICENSE)). Prior releases remain available under CC BY 4.0.
 
+### Hosted Model Weight Releases (AitherZeal-35B Family)
+
+Model weights distributed through this repository's GitHub Releases — including **`AitherZeal-35B v3`** ([`aitherzeal-35b-v3-ptq1-mote`](https://github.com/Aitherium/aitherkvcache/releases/tag/aitherzeal-35b-v3-ptq1-mote), `AitherZeal-35B-v3-PTQ1_0-MoTE.gguf`, SHA-256 `11022ceccf08c8683fe437a8c4809d7d927c7fcb1db2dcb1f62c364d2a6c5a9f`), `AitherZeal-35B v2` (`aitherzeal-35b-v2-ptq1-mote`), `AitherZeal-35B v2 128E` (`aitherzeal-35b-v2-128e-ptq1-mote`), and `AitherZeal-35B v2.2` (`aitherzeal-35b-v2.2-antiloop-gkd-rocm` / `aitherzeal-35b-v2.2-rc1-antiloop`) — are distributed under the **[Open Research Reciprocity License (ORRL-1.0)](https://a30.link/orrl)** (see [`LICENSE`](./LICENSE)). Upstream base weights (`Qwen/Qwen4-35B-A3B`) retain their original `Apache-2.0` license per Section 5 of ORRL-1.0.
+
 ## vLLM Integration (upstream)
 
 Native integration via [TQ-patched fork](https://github.com/Aitherium/aitherkvcache).
@@ -643,7 +647,7 @@ vllm serve your-model --attention-backend CUSTOM
 <!-- aitherium-ecosystem:start -->
 ## Aitherium open-source ecosystem
 
-This repo is one piece of a connected set. All public, MIT/BSL-licensed:
+This repo is one piece of a connected set of public Aitherium repositories (check each repository's `LICENSE` file for its specific terms; `aitherkvcache` is licensed under [ORRL-1.0](./LICENSE)):
 
 | repo | what it is | pages |
 |---|---|---|
