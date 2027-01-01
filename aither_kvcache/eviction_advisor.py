@@ -221,8 +221,22 @@ def reorder_by_ranking(
     Useful for integrating with existing eviction code that expects an
     ordered list of candidates.
     """
-    set(ranked)
-    front = [b for b in ranked if b in set(block_indices)]
+    idx_set = set(block_indices)
+    front = [b for b in ranked if b in idx_set]
     front_set = set(front)
     tail = [b for b in block_indices if b not in front_set]
     return front + tail
+
+
+_advisor_singleton: Optional[GraphEvictionAdvisor] = None
+_advisor_lock = threading.Lock()
+
+
+def get_graph_eviction_advisor() -> GraphEvictionAdvisor:
+    """Return the process-wide ``GraphEvictionAdvisor`` singleton (lazy, unstarted)."""
+    global _advisor_singleton
+    if _advisor_singleton is None:
+        with _advisor_lock:
+            if _advisor_singleton is None:
+                _advisor_singleton = GraphEvictionAdvisor()
+    return _advisor_singleton

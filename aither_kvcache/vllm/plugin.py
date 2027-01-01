@@ -65,12 +65,7 @@ def register():
               file=sys.stderr, flush=True)
     if tq_mode or tq_bits_str in ("2", "3", "4"):
         try:
-            try:
-                from .engine import apply_tq_patches  # wheel layout
-            except ImportError:
-                from lib.gpu.turboquant.vllm_engine import (  # monorepo layout
-                    apply_tq_patches,
-                )
+            from .engine import apply_tq_patches
             bits = int(tq_bits_str) if tq_bits_str in ("2", "3", "4") else 4
             ok = apply_tq_patches(bits=bits)
             print(f"[aither-kvcache] Engine patches "

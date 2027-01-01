@@ -103,7 +103,6 @@ def get_correction_factors(d: int, bits: int) -> np.ndarray:
     entry = _STANDARD_CODEBOOKS[bits]
     std_centroids = entry["centroids"]
     num_levels = 1 << bits
-    sigma = 1.0 / math.sqrt(d)
 
     # Standard N(0,1) boundaries
     boundaries = np.empty(num_levels + 1)
