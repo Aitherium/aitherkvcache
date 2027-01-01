@@ -171,7 +171,7 @@ def test_mapper_fit_and_pack_fail_closed_invariants(tmp_path: Path):
     pack_dir = tmp_path / "pack"
     write_pack(
         pack_dir,
-        [lm_k, lm_v],
+        {"k": [lm_k], "v": [lm_v]},
         source=src,
         target=tgt,
         top_k=src.n_layers,
@@ -191,9 +191,11 @@ def test_mapper_fit_and_pack_fail_closed_invariants(tmp_path: Path):
         pack_dir,
         AcceptanceMetrics(
             top1_agreement=0.95,
+            nll_translated=1.05,
+            nll_reference=1.00,
             nll_delta=0.05,
             n_positions=10,
-            evaluated_at=0.0,
+            eval_sequences=2,
         ),
     )
     with pytest.raises(PackRefusedError, match="KVT007"):
@@ -204,16 +206,18 @@ def test_mapper_fit_and_pack_fail_closed_invariants(tmp_path: Path):
         pack_dir,
         AcceptanceMetrics(
             top1_agreement=0.92,
+            nll_translated=1.08,
+            nll_reference=1.00,
             nll_delta=0.08,
             n_positions=512,
-            evaluated_at=0.0,
+            eval_sequences=8,
         ),
     )
     loaded = load_pack(pack_dir, live_source=src, live_target=tgt)
     pos = np.arange(5, dtype=np.int64)
     translated = translate_cache(x_va[:5], x_va[:5], loaded, pos)
     assert len(translated) == tgt.n_layers
-    assert translated[0][0].shape == (tgt.n_kv_heads, 5, tgt.head_dim)
+    assert translated[0][0].shape == (1, tgt.n_kv_heads, 5, tgt.head_dim)
 
     # KVT006: Weight file tampering must fail closed
     weights_path = pack_dir / "mapper.npz"
@@ -267,9 +271,11 @@ def test_fit_pack_and_span_translate_end_to_end(tmp_path: Path):
         out_dir,
         AcceptanceMetrics(
             top1_agreement=0.90,
+            nll_translated=1.10,
+            nll_reference=1.00,
             nll_delta=0.10,
             n_positions=512,
-            evaluated_at=0.0,
+            eval_sequences=8,
         ),
     )
     loaded = load_pack(out_dir, live_source=src, live_target=tgt, live_alignment=align)
@@ -286,7 +292,7 @@ def test_fit_pack_and_span_translate_end_to_end(tmp_path: Path):
         positions=pos,
     )
     assert len(out_layers) == 1
-    assert out_layers[0][0].shape == (tgt.n_kv_heads, len(tgt_off), tgt.head_dim)
+    assert out_layers[0][0].shape == (1, tgt.n_kv_heads, len(tgt_off), tgt.head_dim)
 
     # KVT008: Tampered alignment digest fails closed
     m_path = out_dir / "mapper.manifest.json"
