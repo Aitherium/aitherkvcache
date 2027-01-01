@@ -40,26 +40,60 @@ Usage:
     candidates = advisor.get_eviction_candidates(n=16)
 """
 
-from turboquant import TurboQuant, TurboQuantConfig
-from .hybrid_quantizer import HybridTurboQuant, HybridLayout, GroupLayout
-from .kvcache_graph import KVCacheGraph, KVBlockNode, KVEdge, EdgeType, get_kvcache_graph
-from .eviction_advisor import GraphEvictionAdvisor, reorder_by_ranking
+from .eviction_advisor import (
+    GraphEvictionAdvisor,
+    get_graph_eviction_advisor,
+    reorder_by_ranking,
+)
+from .kvcache_graph import (
+    EdgeType,
+    KVBlockNode,
+    KVCacheGraph,
+    KVEdge,
+    get_kvcache_graph,
+)
+
+_LAZY_EXPORTS = {
+    "TurboQuant": ("turboquant", "TurboQuant"),
+    "TurboQuantConfig": ("turboquant", "TurboQuantConfig"),
+    "HybridTurboQuant": (".hybrid_quantizer", "HybridTurboQuant"),
+    "HybridLayout": (".hybrid_quantizer", "HybridLayout"),
+    "GroupLayout": (".hybrid_quantizer", "GroupLayout"),
+}
+
+
+def __getattr__(name: str):
+    if name in _LAZY_EXPORTS:
+        import importlib
+
+        mod_name, attr_name = _LAZY_EXPORTS[name]
+        mod = importlib.import_module(mod_name, __name__ if mod_name.startswith(".") else None)
+        value = getattr(mod, attr_name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
-    # TurboQuant — vector quantization
-    "TurboQuant", "TurboQuantConfig",
-    "HybridTurboQuant", "HybridLayout", "GroupLayout",
-    # KV cache graph
-    "KVCacheGraph", "KVBlockNode", "KVEdge", "EdgeType", "get_kvcache_graph",
-    # Eviction advisor
-    "GraphEvictionAdvisor", "reorder_by_ranking",
-    # TriAttention — lazy-loaded via subpackage
-    # from aither_kvcache.triattention import TriAttention, TriAttentionConfig
+    "EdgeType",
+    "GraphEvictionAdvisor",
+    "GroupLayout",
+    "HybridLayout",
+    "HybridTurboQuant",
+    "KVBlockNode",
+    "KVCacheGraph",
+    "KVEdge",
+    "TurboQuant",
+    "TurboQuantConfig",
+    "get_graph_eviction_advisor",
+    "get_kvcache_graph",
+    "reorder_by_ranking",
 ]
 try:
     # The installed distribution's version, so this can never again disagree with
     # pyproject.toml (2.4.1 shipped reporting "2.1.0").
-    from importlib.metadata import PackageNotFoundError, version as _dist_version
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as _dist_version
 
     __version__ = _dist_version("aither-kvcache")
 except PackageNotFoundError:  # running from a source checkout, not installed

@@ -35,8 +35,8 @@ class TQGPUCache:
     def __init__(self, num_layers: int, max_blocks: int, block_size: int,
                  num_kv_heads: int, head_dim: int, bits: int = 4,
                  device: str = "cuda"):
-        from aither_kvcache.quantizer import TurboQuant
-        from aither_kvcache.packing import packed_size
+        from turboquant.packing import packed_size
+        from turboquant.quantizer import TurboQuant
 
         self.tq = TurboQuant(head_dim=head_dim, bits=bits, device=device)
         self.num_layers = num_layers

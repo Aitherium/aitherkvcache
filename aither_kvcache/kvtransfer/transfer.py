@@ -364,7 +364,8 @@ def evaluate_acceptance(
                 tallies[arm]["n"] += 1.0
         logger.info("[eval] sequence %d/%d", idx + 1, len(seqs))
 
-    del tgt_model, src_model
+    tgt_model = None
+    src_model = None
     translated.clear()
     if n_positions == 0:
         raise RuntimeError("no evaluation positions were scored — check --cuts vs --seq-len")
