@@ -3,8 +3,10 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
+  contents: read
   id-token: write
 
 jobs:
@@ -18,11 +20,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install build tools
-        run: pip install build
+      - name: Install build and test tools
+        run: pip install --no-cache-dir build pytest
 
-      - name: Build package
+      - name: Build wheel and sdist
         run: python -m build
+
+      - name: Smoke-test built wheel in isolated venv and run unit tests
+        run: |
+          python -m venv /tmp/wheel-smoke
+          /tmp/wheel-smoke/bin/pip install --no-cache-dir dist/*.whl pytest
+          /tmp/wheel-smoke/bin/python -c "import aither_kvcache, turboquant; print('OK:', aither_kvcache.__version__)"
+          /tmp/wheel-smoke/bin/pytest -q tests/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
